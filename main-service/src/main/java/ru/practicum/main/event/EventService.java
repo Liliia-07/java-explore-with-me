@@ -169,6 +169,52 @@ public class EventService {
     }
 
     @Transactional
+    public EventFullDto updateEventByUser(Long userId, Long eventId, UpdateEventUserRequest request) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
+
+        if (!event.getInitiator().getId().equals(userId)) {
+            throw new NotFoundException("Event with id=" + eventId + " was not found for user " + userId);
+        }
+
+        if (event.getState() == EventState.PUBLISHED) {
+            throw new ConflictException("Only pending or canceled events can be changed");
+        }
+
+        if (request.getEventDate() != null && request.getEventDate().isBefore(LocalDateTime.now().plusHours(2))) {
+            throw new ConflictException("Field: eventDate. Error: должно содержать дату, которая еще не наступила.");
+        }
+
+        if (request.getAnnotation() != null) event.setAnnotation(request.getAnnotation());
+        if (request.getDescription() != null) event.setDescription(request.getDescription());
+        if (request.getEventDate() != null) event.setEventDate(request.getEventDate());
+        if (request.getPaid() != null) event.setPaid(request.getPaid());
+        if (request.getParticipantLimit() != null) event.setParticipantLimit(request.getParticipantLimit());
+        if (request.getRequestModeration() != null) event.setRequestModeration(request.getRequestModeration());
+        if (request.getTitle() != null) event.setTitle(request.getTitle());
+
+        if (request.getCategory() != null) {
+            Category category = categoryRepository.findById(request.getCategory())
+                    .orElseThrow(() -> new NotFoundException("Category with id=" + request.getCategory() + " was not found"));
+            event.setCategory(category);
+        }
+
+        if (request.getLocation() != null) {
+            event.setLocation(request.getLocation());
+        }
+
+        if (request.getStateAction() != null) {
+            if (request.getStateAction().equals("SEND_TO_REVIEW")) {
+                event.setState(EventState.PENDING);
+            } else if (request.getStateAction().equals("CANCEL_REVIEW")) {
+                event.setState(EventState.CANCELED);
+            }
+        }
+
+        return mapToFullDto(eventRepository.save(event), 0L);
+    }
+
+    @Transactional
     public EventFullDto getPublicEvent(Long eventId, String ip) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));

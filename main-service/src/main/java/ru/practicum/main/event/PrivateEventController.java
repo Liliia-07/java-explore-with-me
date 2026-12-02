@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import ru.practicum.main.event.dto.EventFullDto;
 import ru.practicum.main.event.dto.EventShortDto;
 import ru.practicum.main.event.dto.NewEventDto;
+import ru.practicum.main.event.dto.UpdateEventUserRequest;
 
 import java.util.List;
 
@@ -29,5 +30,12 @@ public class PrivateEventController {
                                              @RequestParam(defaultValue = "0") int from,
                                              @RequestParam(defaultValue = "10") int size) {
         return eventService.getUserEvents(userId, from, size);
+    }
+
+    @PatchMapping("/{eventId}")
+    public EventFullDto updateEventByUser(@PathVariable Long userId,
+                                          @PathVariable Long eventId,
+                                          @Valid @RequestBody UpdateEventUserRequest request) {
+        return eventService.updateEventByUser(userId, eventId, request);
     }
 }
