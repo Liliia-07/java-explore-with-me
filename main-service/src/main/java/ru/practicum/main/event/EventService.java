@@ -16,6 +16,8 @@ import ru.practicum.main.model.Category;
 import ru.practicum.main.model.Event;
 import ru.practicum.main.model.User;
 import ru.practicum.main.model.EventState;
+import ru.practicum.main.model.RequestStatus;
+import ru.practicum.main.request.ParticipationRequestRepository;
 import ru.practicum.main.user.UserRepository;
 import ru.practicum.main.user.dto.UserDto;
 import ru.practicum.stats.client.StatsClient;
@@ -34,6 +36,7 @@ public class EventService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+    private final ParticipationRequestRepository requestRepository;
     private final StatsClient statsClient;
 
     @Transactional
@@ -78,12 +81,58 @@ public class EventService {
     }
 
     @Transactional
+    public EventFullDto updateEventByUser(Long userId, Long eventId, UpdateEventUserRequest request) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
+
+        if (!event.getInitiator().getId().equals(userId)) {
+            throw new NotFoundException("Event with id=" + eventId + " was not found for user " + userId);
+        }
+
+        if (event.getState() == EventState.PUBLISHED) {
+            throw new ConflictException("Only pending or canceled events can be changed");
+        }
+
+        if (request.getEventDate() != null && request.getEventDate().isBefore(LocalDateTime.now().plusHours(2))) {
+            throw new BadRequestException("Field: eventDate. Error: должно содержать дату, которая еще не наступила.");
+        }
+
+        if (request.getAnnotation() != null) event.setAnnotation(request.getAnnotation());
+        if (request.getDescription() != null) event.setDescription(request.getDescription());
+        if (request.getEventDate() != null) event.setEventDate(request.getEventDate());
+        if (request.getPaid() != null) event.setPaid(request.getPaid());
+        if (request.getParticipantLimit() != null) event.setParticipantLimit(request.getParticipantLimit());
+        if (request.getRequestModeration() != null) event.setRequestModeration(request.getRequestModeration());
+        if (request.getTitle() != null) event.setTitle(request.getTitle());
+
+        if (request.getCategory() != null) {
+            Category category = categoryRepository.findById(request.getCategory())
+                    .orElseThrow(() -> new NotFoundException("Category with id=" + request.getCategory() + " was not found"));
+            event.setCategory(category);
+        }
+
+        if (request.getLocation() != null) {
+            event.setLocation(request.getLocation());
+        }
+
+        if (request.getStateAction() != null) {
+            if (request.getStateAction().equals("SEND_TO_REVIEW")) {
+                event.setState(EventState.PENDING);
+            } else if (request.getStateAction().equals("CANCEL_REVIEW")) {
+                event.setState(EventState.CANCELED);
+            }
+        }
+
+        return mapToFullDto(eventRepository.save(event), 0L);
+    }
+
+    @Transactional
     public EventFullDto updateEventByAdmin(Long eventId, UpdateEventAdminRequest request) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
 
         if (request.getEventDate() != null && request.getEventDate().isBefore(LocalDateTime.now().plusHours(1))) {
-            throw new ConflictException("Field: eventDate. Error: должно содержать дату, которая еще не наступила.");
+            throw new BadRequestException("Field: eventDate. Error: должно содержать дату, которая еще не наступила.");
         }
 
         if (request.getAnnotation() != null) event.setAnnotation(request.getAnnotation());
@@ -169,52 +218,6 @@ public class EventService {
     }
 
     @Transactional
-    public EventFullDto updateEventByUser(Long userId, Long eventId, UpdateEventUserRequest request) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
-
-        if (!event.getInitiator().getId().equals(userId)) {
-            throw new NotFoundException("Event with id=" + eventId + " was not found for user " + userId);
-        }
-
-        if (event.getState() == EventState.PUBLISHED) {
-            throw new ConflictException("Only pending or canceled events can be changed");
-        }
-
-        if (request.getEventDate() != null && request.getEventDate().isBefore(LocalDateTime.now().plusHours(2))) {
-            throw new ConflictException("Field: eventDate. Error: должно содержать дату, которая еще не наступила.");
-        }
-
-        if (request.getAnnotation() != null) event.setAnnotation(request.getAnnotation());
-        if (request.getDescription() != null) event.setDescription(request.getDescription());
-        if (request.getEventDate() != null) event.setEventDate(request.getEventDate());
-        if (request.getPaid() != null) event.setPaid(request.getPaid());
-        if (request.getParticipantLimit() != null) event.setParticipantLimit(request.getParticipantLimit());
-        if (request.getRequestModeration() != null) event.setRequestModeration(request.getRequestModeration());
-        if (request.getTitle() != null) event.setTitle(request.getTitle());
-
-        if (request.getCategory() != null) {
-            Category category = categoryRepository.findById(request.getCategory())
-                    .orElseThrow(() -> new NotFoundException("Category with id=" + request.getCategory() + " was not found"));
-            event.setCategory(category);
-        }
-
-        if (request.getLocation() != null) {
-            event.setLocation(request.getLocation());
-        }
-
-        if (request.getStateAction() != null) {
-            if (request.getStateAction().equals("SEND_TO_REVIEW")) {
-                event.setState(EventState.PENDING);
-            } else if (request.getStateAction().equals("CANCEL_REVIEW")) {
-                event.setState(EventState.CANCELED);
-            }
-        }
-
-        return mapToFullDto(eventRepository.save(event), 0L);
-    }
-
-    @Transactional
     public EventFullDto getPublicEvent(Long eventId, String ip) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
@@ -245,6 +248,10 @@ public class EventService {
         }
     }
 
+    private Long getConfirmedRequests(Long eventId) {
+        return requestRepository.countByEventIdAndStatus(eventId, RequestStatus.CONFIRMED);
+    }
+
     private EventFullDto mapToFullDto(Event event, Long views) {
         return EventFullDto.builder()
                 .id(event.getId())
@@ -261,7 +268,7 @@ public class EventService {
                 .requestModeration(event.getRequestModeration())
                 .state(event.getState().name())
                 .title(event.getTitle())
-                .confirmedRequests(0L)
+                .confirmedRequests(getConfirmedRequests(event.getId()))
                 .views(views)
                 .build();
     }
@@ -275,7 +282,7 @@ public class EventService {
                 .initiator(UserDto.builder().id(event.getInitiator().getId()).name(event.getInitiator().getName()).email(event.getInitiator().getEmail()).build())
                 .paid(event.getPaid())
                 .title(event.getTitle())
-                .confirmedRequests(0L)
+                .confirmedRequests(getConfirmedRequests(event.getId()))
                 .views(views)
                 .build();
     }
