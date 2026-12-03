@@ -264,7 +264,7 @@ public class EventService {
 
     private Map<String, Long> getViewsForEvents(List<String> uris, LocalDateTime start, LocalDateTime end) {
         try {
-            List<ViewStatsDto> stats = statsClient.getStats(start, end, uris, false);
+            List<ViewStatsDto> stats = statsClient.getStats(start, end, uris, true);
             return stats.stream().collect(Collectors.toMap(ViewStatsDto::getUri, ViewStatsDto::getHits));
         } catch (Exception e) {
             return Map.of();
