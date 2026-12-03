@@ -12,7 +12,9 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
@@ -33,10 +35,33 @@ public class StatsController {
             @RequestParam(required = false) List<String> uris,
             @RequestParam(defaultValue = "false") boolean unique) {
 
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        LocalDateTime startDate = LocalDateTime.parse(URLDecoder.decode(start, StandardCharsets.UTF_8), formatter);
-        LocalDateTime endDate = LocalDateTime.parse(URLDecoder.decode(end, StandardCharsets.UTF_8), formatter);
+        List<String> uriList = null;
+        if (uris != null && !uris.isEmpty()) {
+            uriList = uris.stream()
+                    .flatMap(u -> Arrays.stream(u.split(",")))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toList());
+        }
 
-        return statsService.getStats(startDate, endDate, uris, unique);
+        LocalDateTime startDate = parseDateTime(start);
+        LocalDateTime endDate = parseDateTime(end);
+
+        List<ViewStatsDto> result = statsService.getStats(startDate, endDate, uriList, unique);
+
+        return result;
+    }
+
+    private LocalDateTime parseDateTime(String value) {
+        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).replace("+", " ");
+        try {
+            return LocalDateTime.parse(decoded, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        } catch (Exception e1) {
+            try {
+                return LocalDateTime.parse(decoded, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            } catch (Exception e2) {
+                return LocalDateTime.parse(decoded, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS"));
+            }
+        }
     }
 }
