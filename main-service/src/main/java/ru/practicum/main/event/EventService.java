@@ -232,14 +232,18 @@ public class EventService {
             throw new NotFoundException("Event with id=" + eventId + " was not found");
         }
 
-        System.out.println("SENDING HIT: app=ewm-main-service, uri=/events/" + eventId + ", ip=" + ip);
-
         statsClient.saveHit(EndpointHitDto.builder()
                 .app("ewm-main-service")
                 .uri("/events/" + eventId)
                 .ip(ip)
                 .timestamp(LocalDateTime.now())
                 .build());
+
+        try {
+            Thread.sleep(100);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
 
         Map<String, Long> viewsMap = getViewsForEvents(List.of("/events/" + eventId),
                 LocalDateTime.of(1970, 1, 1, 0, 0),
