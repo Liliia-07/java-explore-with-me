@@ -192,7 +192,8 @@ public class EventService {
     @Transactional(readOnly = true)
     public List<EventShortDto> getPublicEvents(String text, List<Long> categories, Boolean paid,
                                                LocalDateTime rangeStart, LocalDateTime rangeEnd,
-                                               Boolean onlyAvailable, String sort, int from, int size) {
+                                               Boolean onlyAvailable, String sort, int from, int size,
+                                               String ip) {
         if (rangeStart != null && rangeEnd != null && rangeStart.isAfter(rangeEnd)) {
             throw new BadRequestException("Start date must be before end date");
         }
@@ -219,6 +220,13 @@ public class EventService {
         } else if ("EVENT_DATE".equals(sort)) {
             result.sort((a, b) -> a.getEventDate().compareTo(b.getEventDate()));
         }
+
+        statsClient.saveHit(EndpointHitDto.builder()
+                .app("ewm-main-service")
+                .uri("/events")
+                .ip(ip)
+                .timestamp(LocalDateTime.now())
+                .build());
 
         return result;
     }
