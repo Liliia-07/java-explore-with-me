@@ -232,6 +232,8 @@ public class EventService {
             throw new NotFoundException("Event with id=" + eventId + " was not found");
         }
 
+        System.out.println("SENDING HIT: app=ewm-main-service, uri=/events/" + eventId + ", ip=" + ip);
+
         statsClient.saveHit(EndpointHitDto.builder()
                 .app("ewm-main-service")
                 .uri("/events/" + eventId)
@@ -258,7 +260,7 @@ public class EventService {
 
     private Map<String, Long> getViewsForEvents(List<String> uris, LocalDateTime start, LocalDateTime end) {
         try {
-            List<ViewStatsDto> stats = statsClient.getStats(start, end, uris, true);
+            List<ViewStatsDto> stats = statsClient.getStats(start, end, uris, false);
             return stats.stream().collect(Collectors.toMap(ViewStatsDto::getUri, ViewStatsDto::getHits));
         } catch (Exception e) {
             return Map.of();
