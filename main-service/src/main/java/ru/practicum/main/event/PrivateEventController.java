@@ -38,4 +38,9 @@ public class PrivateEventController {
                                           @Valid @RequestBody UpdateEventUserRequest request) {
         return eventService.updateEventByUser(userId, eventId, request);
     }
+
+    @GetMapping("/{eventId}")
+    public EventFullDto getUserEvent(@PathVariable Long userId, @PathVariable Long eventId) {
+        return eventService.getUserEvent(userId, eventId);
+    }
 }

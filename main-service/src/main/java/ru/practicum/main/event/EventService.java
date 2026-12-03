@@ -193,6 +193,10 @@ public class EventService {
     public List<EventShortDto> getPublicEvents(String text, List<Long> categories, Boolean paid,
                                                LocalDateTime rangeStart, LocalDateTime rangeEnd,
                                                Boolean onlyAvailable, String sort, int from, int size) {
+        if (rangeStart != null && rangeEnd != null && rangeStart.isAfter(rangeEnd)) {
+            throw new BadRequestException("Start date must be before end date");
+        }
+
         Pageable pageable = PageRequest.of(from / size, size);
 
         if (rangeStart == null) rangeStart = LocalDateTime.now();
@@ -202,7 +206,9 @@ public class EventService {
         List<Event> events = eventsPage.getContent();
 
         List<String> uris = events.stream().map(e -> "/events/" + e.getId()).collect(Collectors.toList());
-        Map<String, Long> viewsMap = getViewsForEvents(uris, rangeStart, rangeEnd);
+        Map<String, Long> viewsMap = getViewsForEvents(uris,
+                LocalDateTime.of(1970, 1, 1, 0, 0),
+                LocalDateTime.now().plusMinutes(1));
 
         List<EventShortDto> result = events.stream()
                 .map(e -> mapToShortDto(e, viewsMap.getOrDefault("/events/" + e.getId(), 0L)))
@@ -234,9 +240,20 @@ public class EventService {
                 .build());
 
         Map<String, Long> viewsMap = getViewsForEvents(List.of("/events/" + eventId),
-                LocalDateTime.of(1970, 1, 1, 0, 0), LocalDateTime.now());
+                LocalDateTime.of(1970, 1, 1, 0, 0),
+                LocalDateTime.now().plusMinutes(1));
 
         return mapToFullDto(event, viewsMap.getOrDefault("/events/" + eventId, 0L));
+    }
+
+    @Transactional(readOnly = true)
+    public EventFullDto getUserEvent(Long userId, Long eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new NotFoundException("Event with id=" + eventId + " was not found"));
+        if (!event.getInitiator().getId().equals(userId)) {
+            throw new NotFoundException("Event with id=" + eventId + " was not found for user " + userId);
+        }
+        return mapToFullDto(event, 0L);
     }
 
     private Map<String, Long> getViewsForEvents(List<String> uris, LocalDateTime start, LocalDateTime end) {
