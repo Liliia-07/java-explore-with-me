@@ -27,13 +27,16 @@ public class StatsServiceImpl implements StatsService {
                 .ip(hitDto.getIp())
                 .timestamp(hitDto.getTimestamp())
                 .build();
+        System.out.println("SAVE HIT: uri=" + hitDto.getUri()
+                + ", ip=" + hitDto.getIp()
+                + ", timestamp=" + hitDto.getTimestamp());
         repository.save(hit);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ViewStatsDto> getStats(LocalDateTime start, LocalDateTime end, List<String> uris, boolean unique) {
-        // Валидация дат
+
         if (start.isAfter(end)) {
             throw new IllegalArgumentException("Start date must be before end date");
         }
